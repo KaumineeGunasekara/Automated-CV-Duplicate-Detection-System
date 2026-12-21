@@ -152,7 +152,3 @@ Measure precision and recall at different thresholds to choose the best cut-off.
 ## Author
 
 Kauminee Gunasekara
-
-## License
-
-This project was developed as an individual academic project.

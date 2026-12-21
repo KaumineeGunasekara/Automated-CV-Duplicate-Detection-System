@@ -1,0 +1,15 @@
+Answer key for testing (the system should NOT see this file; it only reads PDF/DOCX).
+
+TRUE DUPLICATES (same person):
+1. kasun_perera_cv.docx  =  kasun_perera_cv_copy.pdf   (exact copy, different format)
+2. kasun_perera_cv.docx  ~  K_Perera_resume_v2.docx    (edited: name "K. Perera", phone format, extra skills)
+3. nimali_fernando_cv.pdf ~ nimali_fernando_updated.docx (rewritten summary, reordered, new phone format)
+
+SIMILAR BUT DIFFERENT PEOPLE (should NOT be confirmed as duplicates):
+- kasun_perera_cv.docx vs ruwan_gunawardena_cv.docx     (both Python/Django developers)
+- nimali_fernando_cv.pdf vs chamara_dissanayake_cv.pdf  (both data analysts)
+
+UNIQUE CANDIDATES (no duplicates):
+dilshan_silva, sanduni_jayawardena, tharindu_bandara, ishara_wickramasinghe, amaya_rajapaksa
+
+Expected result with plain TF-IDF: duplicates score 90-100%, similar-but-different people score ~45-50%.

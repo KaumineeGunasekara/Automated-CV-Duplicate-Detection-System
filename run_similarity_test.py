@@ -1,13 +1,20 @@
 from pathlib import Path
 from app.extract import extract_text, extract_info
-from app.similarity import similarity_matrix
+from app.matching import compare_all
 
-files = [f for f in Path("sample_cvs").iterdir() if f.suffix.lower() in (".pdf", ".docx")]
-texts = [extract_text(f) for f in files]
-matrix = similarity_matrix(texts)
+records = []
+for f in sorted(Path("sample_cvs").iterdir()):
+    if f.suffix.lower() not in (".pdf", ".docx"):
+        continue
+    text = extract_text(f)
+    if len(text.strip()) < 50:
+        print(f"SKIPPED {f.name}: too little text")
+        continue
+    records.append({"file": f.name, "text": text, **extract_info(text)})
 
-for i in range(len(files)):
-    for j in range(i + 1, len(files)):
-        score = matrix[i][j] * 100
-        if score >= 60:
-            print(f"{files[i].name}  <->  {files[j].name}: {score:.1f}%")
+print(f"{'Final':>6} {'Text':>6} {'Name':>6}  Email Phone  Label             Files")
+for r in compare_all(records):
+    if r["final"] >= 40:
+        print(f"{r['final']:5.1f}% {r['text']:5.1f}% {r['name']:5.1f}%  "
+              f"{'yes' if r['email'] else 'no ':<5} {'yes' if r['phone'] else 'no ':<5}  "
+              f"{r['label']:<16}  {r['a']} <-> {r['b']}")

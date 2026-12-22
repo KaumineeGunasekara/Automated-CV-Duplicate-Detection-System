@@ -18,7 +18,7 @@ def same_phone(a, b):
 
 
 def compare_all(records):
-    """records: list of dicts with keys name, email, phone, text"""
+    """records: list of dicts with keys id, file, name, email, phone, text"""
     matrix = similarity_matrix([r["text"] for r in records])
     results = []
     for i in range(len(records)):
@@ -34,7 +34,9 @@ def compare_all(records):
                 final = max(final, DUPLICATE_AT)
             label = ("Likely duplicate" if final >= DUPLICATE_AT
                      else "Similar" if final >= SIMILAR_AT else "Not flagged")
-            results.append({"a": a["file"], "b": b["file"], "text": text * 100,
-                            "name": name * 100, "email": email, "phone": phone,
+            results.append({"a_id": a.get("id"), "b_id": b.get("id"),
+                            "a": a["file"], "b": b["file"],
+                            "text": text * 100, "name": name * 100,
+                            "email": email, "phone": phone,
                             "final": final, "label": label})
     return sorted(results, key=lambda r: r["final"], reverse=True)

@@ -1,6 +1,9 @@
+import csv
+import io
 import uuid
+from datetime import date
 from pathlib import Path
-from flask import Blueprint, current_app, flash, redirect, render_template, request, url_for
+from flask import Blueprint, Response, current_app, flash, redirect, render_template, request, url_for
 from werkzeug.utils import secure_filename
 from .extract import extract_text, extract_info
 from .matching import compare_all
@@ -105,3 +108,46 @@ def clear():
     db.session.commit()
     flash("All CVs and results were removed.", "info")
     return redirect(url_for("main.index"))
+
+@bp.route("/review/<int:match_id>/<status>", methods=["POST"])
+def review(match_id, status):
+    """HR decision: confirmed (real duplicate), dismissed (different people) or pending (undo)."""
+    if status not in ("confirmed", "dismissed", "pending"):
+        flash("Unknown review action.", "danger")
+        return redirect(url_for("main.results"))
+    match = db.get_or_404(MatchResult, match_id)
+    match.review_status = status
+    db.session.commit()
+    return redirect(request.referrer or url_for("main.results"))
+
+
+def _safe(value):
+    """Stop spreadsheet programs from running text such as =SUM() found inside a CV."""
+    value = "" if value is None else str(value)
+    return "'" + value if value.startswith(("=", "+", "-", "@")) else value
+
+
+@bp.route("/report.csv")
+def report():
+    show_all = request.args.get("all") == "1"
+    query = MatchResult.query
+    if not show_all:
+        query = query.filter(MatchResult.label != "Not flagged")
+    matches = query.order_by(MatchResult.final_score.desc()).all()
+
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(["CV A file", "CV A name", "CV B file", "CV B name", "Text similarity %",
+                     "Name similarity %", "Email match", "Phone match", "Final score %",
+                     "Flag", "Review status"])
+    for m in matches:
+        writer.writerow([
+            _safe(m.candidate_a.filename), _safe(m.candidate_a.name),
+            _safe(m.candidate_b.filename), _safe(m.candidate_b.name),
+            f"{m.text_score:.1f}", f"{m.name_score:.1f}",
+            "Yes" if m.email_match else "No", "Yes" if m.phone_match else "No",
+            f"{m.final_score:.1f}", m.label, m.review_status.capitalize(),
+        ])
+    filename = f"duplicate_report_{date.today().isoformat()}.csv"
+    return Response(out.getvalue().encode("utf-8-sig"), mimetype="text/csv",
+                    headers={"Content-Disposition": f"attachment; filename={filename}"})

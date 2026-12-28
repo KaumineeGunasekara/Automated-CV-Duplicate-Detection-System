@@ -142,9 +142,9 @@ Measure precision and recall at different thresholds to choose the best cut-off.
 - [x] Project setup and repository structure
 - [x] Text extraction (PDF, DOCX)
 - [x] TF-IDF and cosine similarity engine
-- [ ] Combined scoring (email, phone, name)
-- [ ] Flask upload interface
-- [ ] PostgreSQL storage
+- [x] Combined scoring (email, phone, name)
+- [x] Flask upload interface
+- [x] PostgreSQL storage
 - [ ] Review actions (confirm / dismiss)
 - [ ] CSV report download
 - [ ] Testing and threshold tuning

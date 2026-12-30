@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+  .hero-title { font-weight: 700; letter-spacing: -0.5px; }
+  .hero-title span { background: linear-gradient(90deg, #0d6efd, #6f42c1); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .upload-card { border: 0; border-radius: 1.25rem; }
+  .dropzone { border: 2px dashed #adb5bd; border-radius: 1rem; background: #f8faff; padding: 2.5rem 1rem; text-align: center; cursor: pointer; transition: all .2s ease; }
+  .dropzone:hover, .dropzone.dragover { border-color: #0d6efd; background: #eaf2ff; transform: translateY(-2px); }
+  .dropzone svg { width: 56px; height: 56px; color: #0d6efd; }
+  .file-row { display: flex; align-items: center; gap: .75rem; padding: .5rem .75rem; border: 1px solid #e9ecef; border-radius: .6rem; background: #fff; }
+  .file-type { width: 46px; text-align: center; font-size: .7rem; font-weight: 700; padding: .25rem 0; border-radius: .4rem; color: #fff; }
+  .file-type.pdf { background: #dc3545; }
+  .file-type.docx { background: #0d6efd; }
+  .file-list { max-height: 240px; overflow-y: auto; }
+  .step { position: relative; }
+  @media (min-width: 768px) {
+    .step:not(:last-child)::after { content: ""; position: absolute; top: 20px; left: calc(50% + 32px); width: calc(100% - 64px); height: 2px; background: #b6d0ff; border-radius: 2px; }
+  }
+  .step-num { width: 42px; height: 42px; border-radius: 50%; background: #e7f0ff; color: #0d6efd; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+</style>
+
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+
+    <div class="text-center mb-4">
+      <h1 class="hero-title display-6 mb-2">Find <span>duplicate CVs</span> in seconds</h1>
+      <p class="text-muted mb-0">Upload a batch of CVs and let the system flag repeated candidates for HR review.</p>
+    </div>
+
+    <div class="card upload-card shadow">
+      <div class="card-body p-4">
+        <form id="upload-form" action="{{ url_for('main.upload') }}" method="post" enctype="multipart/form-data">
+          <input id="cvs" class="d-none" type="file" name="cvs" accept=".pdf,.docx" multiple>
+
+          <div id="dropzone" class="dropzone" role="button" tabindex="0">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 16.5V4.5m0 0L7.5 9M12 4.5 16.5 9M4.5 16.5v2.25A1.5 1.5 0 0 0 6 20.25h12a1.5 1.5 0 0 0 1.5-1.5V16.5"/>
+            </svg>
+            <h2 class="h5 mt-3 mb-1">Drag and drop your CVs here</h2>
+            <p class="text-muted mb-2">or <span class="text-primary fw-semibold">click to browse</span></p>
+            <span class="badge text-bg-light border">PDF</span>
+            <span class="badge text-bg-light border">DOCX</span>
+            <span class="badge text-bg-light border">Multiple files supported</span>
+          </div>
+
+          <div id="file-section" class="mt-3 d-none">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <strong id="file-count"></strong>
+              <button type="button" id="clear-files" class="btn btn-link btn-sm text-danger p-0">Remove all</button>
+            </div>
+            <div id="file-list" class="file-list d-grid gap-2"></div>
+          </div>
+
+          <div id="ignored-note" class="alert alert-warning py-2 mt-3 mb-0 d-none"></div>
+
+          <button id="submit-btn" class="btn btn-primary btn-lg w-100 mt-4" type="submit" disabled>
+            Select CVs to continue
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <div class="d-flex justify-content-between align-items-center mt-3">
+      <span class="text-muted">CVs currently in the system: <strong>{{ count }}</strong></span>
+      <div class="d-flex gap-2">
+        {% if count %}
+        <a class="btn btn-outline-secondary btn-sm" href="{{ url_for('main.results') }}">View results</a>
+        <form action="{{ url_for('main.clear') }}" method="post"
+              onsubmit="return confirm('Remove all uploaded CVs and results?');">
+          <button class="btn btn-outline-danger btn-sm" type="submit">Clear all</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="row text-center g-4 mt-4">
+      <div class="col-md-4 step">
+        <div class="step-num mb-2">1</div>
+        <div class="fw-semibold">Upload</div>
+        <small class="text-muted">Add one or many CVs in PDF or DOCX format</small>
+      </div>
+      <div class="col-md-4 step">
+        <div class="step-num mb-2">2</div>
+        <div class="fw-semibold">Compare</div>
+        <small class="text-muted">Text, name, email and phone are matched automatically</small>
+      </div>
+      <div class="col-md-4 step">
+        <div class="step-num mb-2">3</div>
+        <div class="fw-semibold">Review</div>
+        <small class="text-muted">Confirm duplicates and download the report</small>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+  const input = document.getElementById("cvs");
+  const zone = document.getElementById("dropzone");
+  const list = document.getElementById("file-list");
+  const section = document.getElementById("file-section");
+  const countLabel = document.getElementById("file-count");
+  const btn = document.getElementById("submit-btn");
+  const note = document.getElementById("ignored-note");
+  const form = document.getElementById("upload-form");
+  const allowed = [".pdf", ".docx"];
+  let files = [];
+
+  const extOf = (name) => name.slice(name.lastIndexOf(".")).toLowerCase();
+  const sizeOf = (bytes) => bytes < 1048576 ? Math.max(1, Math.round(bytes / 1024)) + " KB" : (bytes / 1048576).toFixed(1) + " MB";
+
+  function addFiles(newFiles) {
+    let ignored = 0;
+    for (const f of newFiles) {
+      if (!allowed.includes(extOf(f.name))) { ignored++; continue; }
+      if (!files.some((x) => x.name === f.name && x.size === f.size)) files.push(f);
+    }
+    note.classList.toggle("d-none", ignored === 0);
+    note.textContent = ignored + " file(s) ignored. Only PDF and DOCX files are supported.";
+    render();
+  }
+
+  function render() {
+    const dt = new DataTransfer();
+    files.forEach((f) => dt.items.add(f));
+    input.files = dt.files;
+
+    list.replaceChildren();
+    files.forEach((f, i) => {
+      const row = document.createElement("div");
+      row.className = "file-row";
+      const tag = document.createElement("span");
+      const ext = extOf(f.name).slice(1);
+      tag.className = "file-type " + ext;
+      tag.textContent = ext.toUpperCase();
+      const name = document.createElement("span");
+      name.className = "flex-grow-1 text-truncate";
+      name.textContent = f.name;
+      const size = document.createElement("small");
+      size.className = "text-muted";
+      size.textContent = sizeOf(f.size);
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "btn-close";
+      remove.setAttribute("aria-label", "Remove " + f.name);
+      remove.addEventListener("click", () => { files.splice(i, 1); render(); });
+      row.append(tag, name, size, remove);
+      list.append(row);
+    });
+
+    section.classList.toggle("d-none", files.length === 0);
+    countLabel.textContent = files.length + (files.length === 1 ? " CV selected" : " CVs selected");
+    btn.disabled = files.length === 0;
+    btn.textContent = files.length === 0 ? "Select CVs to continue"
+      : "Upload " + files.length + (files.length === 1 ? " CV" : " CVs") + " and check for duplicates";
+  }
+
+  zone.addEventListener("click", () => input.click());
+  zone.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); input.click(); } });
+  input.addEventListener("change", () => addFiles(Array.from(input.files)));
+  ["dragenter", "dragover"].forEach((ev) => zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.add("dragover"); }));
+  ["dragleave", "drop"].forEach((ev) => zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.remove("dragover"); }));
+  zone.addEventListener("drop", (e) => addFiles(Array.from(e.dataTransfer.files)));
+  document.getElementById("clear-files").addEventListener("click", () => { files = []; note.classList.add("d-none"); render(); });
+
+  form.addEventListener("submit", () => {
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Analysing CVs...';
+  });
+</script>
+{% endblock %}

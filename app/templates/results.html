@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block title %}Results | CV Duplicate Detection{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h4 mb-0">Duplicate detection results</h1>
+  <div class="d-flex gap-2">
+    <div class="dropdown">
+  <button class="btn btn-success btn-sm dropdown-toggle" type="button"
+          data-bs-toggle="dropdown" aria-expanded="false">
+    Download report
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><a class="dropdown-item"
+           href="{{ url_for('main.report', format='pdf', all=1 if show_all else None) }}">
+      Download as PDF</a></li>
+    <li><a class="dropdown-item"
+           href="{{ url_for('main.report', format='xlsx', all=1 if show_all else None) }}">
+      Download as Excel</a></li>
+  </ul>
+</div>
+    <a class="btn btn-primary btn-sm" href="{{ url_for('main.index') }}">Upload more CVs</a>
+  </div>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-sm-4"><div class="card text-center shadow-sm"><div class="card-body">
+    <div class="fs-2 fw-bold">{{ candidates|length }}</div><div class="text-muted">CVs uploaded</div></div></div></div>
+  <div class="col-sm-4"><div class="card text-center shadow-sm border-danger"><div class="card-body">
+    <div class="fs-2 fw-bold text-danger">{{ n_duplicates }}</div><div class="text-muted">Likely duplicate pairs</div></div></div></div>
+  <div class="col-sm-4"><div class="card text-center shadow-sm border-warning"><div class="card-body">
+    <div class="fs-2 fw-bold text-warning">{{ n_similar }}</div><div class="text-muted">Similar pairs</div></div></div></div>
+</div>
+
+<div class="card shadow-sm mb-4">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <strong>{{ "All CV pairs" if show_all else "Flagged pairs" }}</strong>
+    {% if show_all %}
+      <a href="{{ url_for('main.results') }}">Show flagged only</a>
+    {% else %}
+      <a href="{{ url_for('main.results', all=1) }}">Show all pairs</a>
+    {% endif %}
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>CV A</th><th>CV B</th>
+          <th class="text-end">Text</th><th class="text-end">Name</th>
+          <th class="text-center">Email</th><th class="text-center">Phone</th>
+          <th class="text-end">Final score</th><th>Flag</th><th>Review</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for m in matches %}
+        <tr class="{{ 'table-danger' if m.label == 'Likely duplicate' else 'table-warning' if m.label == 'Similar' else '' }}">
+          <td><div class="fw-semibold">{{ m.candidate_a.name|truncate(30) }}</div><small class="text-muted">{{ m.candidate_a.filename }}</small></td>
+          <td><div class="fw-semibold">{{ m.candidate_b.name|truncate(30) }}</div><small class="text-muted">{{ m.candidate_b.filename }}</small></td>
+          <td class="text-end">{{ "%.1f"|format(m.text_score) }}%</td>
+          <td class="text-end">{{ "%.1f"|format(m.name_score) }}%</td>
+          <td class="text-center">{{ "✔" if m.email_match else "–" }}</td>
+          <td class="text-center">{{ "✔" if m.phone_match else "–" }}</td>
+          <td class="text-end fw-bold">{{ "%.1f"|format(m.final_score) }}%</td>
+          <td>
+            {% if m.label == "Likely duplicate" %}<span class="badge bg-danger">Likely duplicate</span>
+            {% elif m.label == "Similar" %}<span class="badge bg-warning text-dark">Similar</span>
+            {% else %}<span class="badge bg-secondary">Not flagged</span>{% endif %}
+          </td>
+          <td class="text-nowrap">
+            {% if m.label == "Not flagged" %}–
+            {% elif m.review_status == "pending" %}
+              <form class="d-inline" method="post" action="{{ url_for('main.review', match_id=m.id, status='confirmed') }}">
+                <button class="btn btn-sm btn-danger" type="submit">Duplicate</button></form>
+              <form class="d-inline" method="post" action="{{ url_for('main.review', match_id=m.id, status='dismissed') }}">
+                <button class="btn btn-sm btn-outline-secondary" type="submit">Not duplicate</button></form>
+            {% else %}
+              {% if m.review_status == "confirmed" %}<span class="badge bg-danger">Confirmed duplicate</span>
+              {% else %}<span class="badge bg-secondary">Dismissed</span>{% endif %}
+              <form class="d-inline" method="post" action="{{ url_for('main.review', match_id=m.id, status='pending') }}">
+                <button class="btn btn-sm btn-link" type="submit">Undo</button></form>
+            {% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="9" class="text-center text-muted py-4">
+          {% if candidates|length < 2 %}Upload at least two CVs to compare them.{% else %}No duplicate or similar CVs found.{% endif %}
+        </td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card shadow-sm">
+  <div class="card-header"><strong>Extracted candidate details</strong></div>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light"><tr><th>File</th><th>Name</th><th>Email</th><th>Phone</th></tr></thead>
+      <tbody>
+      {% for c in candidates %}
+        <tr><td>{{ c.filename }}</td><td>{{ c.name|truncate(40) }}</td><td>{{ c.email or "–" }}</td><td>{{ c.phone or "–" }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

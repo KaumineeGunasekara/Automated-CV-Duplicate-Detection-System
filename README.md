@@ -213,7 +213,6 @@ python run_similarity_test.py
 - **Skills, education and experience** are compared as part of the full text but are not extracted as separate fields.
 - **Semantic similarity** with sentence embeddings could catch heavily rewritten CVs that TF-IDF misses.
 - **User accounts and roles** are not implemented, so anyone with access to the app can review and clear data.
-- **PDF export** of the report is not implemented; the report is a CSV file.
 
 ## Author
 

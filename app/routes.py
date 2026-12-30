@@ -1,13 +1,12 @@
-import csv
-import io
 import uuid
 from datetime import date
 from pathlib import Path
-from flask import Blueprint, Response, current_app, flash, redirect, render_template, request, url_for
+from flask import Blueprint, Response, abort, current_app, flash, redirect, render_template, request, url_for
 from werkzeug.utils import secure_filename
 from .extract import extract_text, extract_info
 from .matching import compare_all
 from .models import db, Candidate, MatchResult
+from .reports import build_excel, build_pdf
 
 bp = Blueprint("main", __name__)
 ALLOWED = {".pdf", ".docx"}
@@ -81,20 +80,28 @@ def upload():
     return redirect(url_for("main.results"))
 
 
-@bp.route("/results")
-def results():
-    show_all = request.args.get("all") == "1"
+def _matches(show_all):
+    """The pairs shown on the results page and in the reports."""
     query = MatchResult.query
     if not show_all:
         query = query.filter(MatchResult.label != "Not flagged")
-    matches = query.order_by(MatchResult.final_score.desc()).all()
+    return query.order_by(MatchResult.final_score.desc()).all()
+
+
+def _counts():
+    return {"n_duplicates": MatchResult.query.filter_by(label="Likely duplicate").count(),
+            "n_similar": MatchResult.query.filter_by(label="Similar").count()}
+
+
+@bp.route("/results")
+def results():
+    show_all = request.args.get("all") == "1"
     return render_template(
         "results.html",
-        matches=matches,
+        matches=_matches(show_all),
         show_all=show_all,
         candidates=Candidate.query.order_by(Candidate.id).all(),
-        n_duplicates=MatchResult.query.filter_by(label="Likely duplicate").count(),
-        n_similar=MatchResult.query.filter_by(label="Similar").count(),
+        **_counts(),
     )
 
 
@@ -109,6 +116,7 @@ def clear():
     flash("All CVs and results were removed.", "info")
     return redirect(url_for("main.index"))
 
+
 @bp.route("/review/<int:match_id>/<status>", methods=["POST"])
 def review(match_id, status):
     """HR decision: confirmed (real duplicate), dismissed (different people) or pending (undo)."""
@@ -121,33 +129,22 @@ def review(match_id, status):
     return redirect(request.referrer or url_for("main.results"))
 
 
-def _safe(value):
-    """Stop spreadsheet programs from running text such as =SUM() found inside a CV."""
-    value = "" if value is None else str(value)
-    return "'" + value if value.startswith(("=", "+", "-", "@")) else value
-
-
-@bp.route("/report.csv")
+@bp.route("/report")
 def report():
+    fmt = request.args.get("format", "pdf")
     show_all = request.args.get("all") == "1"
-    query = MatchResult.query
-    if not show_all:
-        query = query.filter(MatchResult.label != "Not flagged")
-    matches = query.order_by(MatchResult.final_score.desc()).all()
+    matches = _matches(show_all)
+    candidates = Candidate.query.order_by(Candidate.id).all()
 
-    out = io.StringIO()
-    writer = csv.writer(out)
-    writer.writerow(["CV A file", "CV A name", "CV B file", "CV B name", "Text similarity %",
-                     "Name similarity %", "Email match", "Phone match", "Final score %",
-                     "Flag", "Review status"])
-    for m in matches:
-        writer.writerow([
-            _safe(m.candidate_a.filename), _safe(m.candidate_a.name),
-            _safe(m.candidate_b.filename), _safe(m.candidate_b.name),
-            f"{m.text_score:.1f}", f"{m.name_score:.1f}",
-            "Yes" if m.email_match else "No", "Yes" if m.phone_match else "No",
-            f"{m.final_score:.1f}", m.label, m.review_status.capitalize(),
-        ])
-    filename = f"duplicate_report_{date.today().isoformat()}.csv"
-    return Response(out.getvalue().encode("utf-8-sig"), mimetype="text/csv",
+    if fmt == "pdf":
+        data = build_pdf(matches, candidates, show_all=show_all, **_counts())
+        mimetype = "application/pdf"
+    elif fmt == "xlsx":
+        data = build_excel(matches, candidates, show_all)
+        mimetype = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    else:
+        abort(404)
+
+    filename = f"duplicate_report_{date.today().isoformat()}.{fmt}"
+    return Response(data, mimetype=mimetype,
                     headers={"Content-Disposition": f"attachment; filename={filename}"})

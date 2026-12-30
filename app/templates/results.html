@@ -4,7 +4,20 @@
 <div class="d-flex justify-content-between align-items-center mb-3">
   <h1 class="h4 mb-0">Duplicate detection results</h1>
   <div class="d-flex gap-2">
-    <a class="btn btn-success btn-sm" href="{{ url_for('main.report', all=1 if show_all else None) }}">Download report (CSV)</a>
+    <div class="dropdown">
+  <button class="btn btn-success btn-sm dropdown-toggle" type="button"
+          data-bs-toggle="dropdown" aria-expanded="false">
+    Download report
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><a class="dropdown-item"
+           href="{{ url_for('main.report', format='pdf', all=1 if show_all else None) }}">
+      Download as PDF</a></li>
+    <li><a class="dropdown-item"
+           href="{{ url_for('main.report', format='xlsx', all=1 if show_all else None) }}">
+      Download as Excel</a></li>
+  </ul>
+</div>
     <a class="btn btn-primary btn-sm" href="{{ url_for('main.index') }}">Upload more CVs</a>
   </div>
 </div>

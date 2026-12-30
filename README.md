@@ -1,6 +1,6 @@
 # Automated CV Duplicate Detection System
 
-A web-based recruitment tool that automatically identifies duplicate CVs and similar candidate profiles. Recruitment teams upload a batch of CVs, the system compares every CV with every other one using NLP and text similarity (TF-IDF and Cosine Similarity), flags potential duplicates, and lets HR review the matches and download a report.
+A web-based recruitment tool that automatically identifies duplicate CVs and similar candidate profiles. Recruitment teams upload a batch of CVs, the system compares every CV with every other one using NLP and text similarity (TF-IDF and Cosine Similarity), flags potential duplicates, and lets HR review the matches and download a PDF or Excel report.
 
 ## Features
 
@@ -10,7 +10,9 @@ A web-based recruitment tool that automatically identifies duplicate CVs and sim
 - **Similarity percentages** shown for every pair of CVs
 - **Colour-coded flags**: red for likely duplicates, yellow for similar profiles
 - **HR review workflow**: confirm a pair as a duplicate, dismiss it, or undo the decision
-- **CSV report** of flagged pairs (or all pairs) that opens directly in Excel
+- **PDF report** with a summary, a colour-coded table of CV pairs and the extracted candidate details
+- **Excel report** with a summary sheet, a colour-coded sheet of CV pairs (with filters) and a candidates sheet
+- **Report scope**: flagged pairs only, or all pairs when "Show all pairs" is active
 - **PostgreSQL storage** of candidates, scores and review decisions
 - **Input handling** for unsupported file types, unreadable files and scanned PDFs without text
 
@@ -23,7 +25,7 @@ A web-based recruitment tool that automatically identifies duplicate CVs and sim
 5. **Vectorize and compare**: a TF-IDF matrix is built for all CVs, and a cosine similarity score is computed for every pair.
 6. **Combine signals**: the text score is combined with name, email and phone matching into one final score.
 7. **Flag**: pairs are labelled according to the thresholds below.
-8. **Review and report**: HR confirms or dismisses flagged pairs and downloads the report.
+8. **Review and report**: HR confirms or dismisses flagged pairs and downloads the report as PDF or Excel.
 
 ### Scoring
 
@@ -58,6 +60,8 @@ The weights and thresholds are constants at the top of `app/matching.py` and can
 | DOCX extraction | python-docx |
 | Similarity | scikit-learn (`TfidfVectorizer`, `cosine_similarity`) |
 | Fuzzy name matching | rapidfuzz |
+| PDF reports | reportlab |
+| Excel reports | openpyxl |
 | Configuration | python-dotenv |
 | Frontend | HTML, CSS, JavaScript, Bootstrap 5 |
 
@@ -72,10 +76,11 @@ Automated-CV-Duplicate-Detection-System/
 │   ├── extract.py           # Text and candidate detail extraction
 │   ├── similarity.py        # Preprocessing, TF-IDF and cosine similarity
 │   ├── matching.py          # Combined scoring and flag labels
+│   ├── reports.py           # PDF and Excel report generation
 │   └── templates/
 │       ├── base.html        # Shared layout
 │       ├── upload.html      # Upload page
-│       └── results.html     # Results, review and report page
+│       └── results.html     # Results, review and report download page
 ├── sample_cvs/              # Sample CVs for testing
 ├── uploads/                 # Uploaded files (not tracked by Git)
 ├── run_similarity_test.py   # Command-line test of the matching engine
@@ -140,8 +145,15 @@ Open http://127.0.0.1:5000 in your browser.
 2. **Check the results**: the results page shows how many CVs were uploaded and how many likely duplicate and similar pairs were found. Each row lists the text, name, email, phone and final scores.
 3. **Review**: press **Duplicate** to confirm a pair or **Not duplicate** to dismiss it. **Undo** resets the decision.
 4. **Show all pairs**: switch the table to include pairs that were not flagged.
-5. **Download the report**: press **Download report (CSV)**. The file contains both CV names, all scores, the flag and the review status.
+5. **Download the report**: open the **Download report** menu and choose **PDF** or **Excel**. The report contains both CV names, all scores, the flag and the review status. It covers the pairs currently shown on the page.
 6. **Start over**: **Clear all** on the upload page removes every CV and result.
+
+## Reports
+
+| Format | Contents |
+|---|---|
+| PDF | Title banner, summary cards (CVs uploaded, likely duplicate pairs, similar pairs), a colour-coded table of CV pairs, the extracted candidate details and page numbers |
+| Excel (.xlsx) | **Summary** sheet with live counts, **CV Pairs** sheet with colour-coded rows, percentage formatting, filters and a frozen header, and a **Candidates** sheet |
 
 ## Routes
 
@@ -151,7 +163,7 @@ Open http://127.0.0.1:5000 in your browser.
 | `/upload` | POST | Receive CVs, extract data, compare and save |
 | `/results` | GET | Flagged pairs (`?all=1` shows every pair) |
 | `/review/<id>/<status>` | POST | Save an HR decision (`confirmed`, `dismissed`, `pending`) |
-| `/report.csv` | GET | Download the report (`?all=1` includes every pair) |
+| `/report` | GET | Download the report (`?format=pdf` or `?format=xlsx`, and `?all=1` to include every pair) |
 | `/clear` | POST | Delete all CVs and results |
 
 ## Database Schema
@@ -204,7 +216,7 @@ python run_similarity_test.py
 - Files that are not PDF or DOCX are skipped with a warning.
 - Corrupt files and files with almost no readable text (for example scanned PDFs) are skipped with a warning.
 - PDF font artifacts such as `(cid:127)` are removed before comparison so they do not inflate similarity scores.
-- Text copied from a CV into the CSV report is neutralised against spreadsheet formula injection.
+- Control characters in CV text are removed before it is written to a report, and CV text is stored as plain text in the Excel file, so it can never run as a spreadsheet formula.
 
 ## Limitations and Future Work
 
@@ -212,8 +224,8 @@ python run_similarity_test.py
 - **The candidate name** is taken from the first line of the CV, which may be wrong for unusual layouts. spaCy named entity recognition would be more robust.
 - **Skills, education and experience** are compared as part of the full text but are not extracted as separate fields.
 - **Semantic similarity** with sentence embeddings could catch heavily rewritten CVs that TF-IDF misses.
+- **Non-Latin names** (for example Sinhala or Tamil) may not display correctly in the PDF report, because it uses a standard built-in PDF font. Embedding a Unicode font would fix this.
 - **User accounts and roles** are not implemented, so anyone with access to the app can review and clear data.
-- **PDF export** of the report is not implemented; the report is a CSV file.
 
 ## Author
 
